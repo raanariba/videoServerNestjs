@@ -63,19 +63,22 @@ export class VideoService {
     await fs.mkdir(outputDir, { recursive: true });
 
     const playlistPath = join(outputDir, HLS_PLAYLIST);
+    const segmentPattern = join(outputDir, 'index%d.ts');
 
     await new Promise<void>((resolve, reject) => {
       ffmpeg(file.path)
+        .outputOptions(['-progress', 'pipe:2'])
         .outputOptions([
-          '-profile:v baseline',
-          '-level 3.0',
-          '-start_number 0',
-          '-hls_time 6',
-          '-hls_list_size 0',
-          '-f hls',
+          '-c:v copy',
+          '-c:a copy',
+          '-hls_time 1',
+          '-hls_playlist_type vod',
+          '-hls_segment_filename',
+          segmentPattern,
         ])
+        .outputOptions(['-f hls'])
+        .outputOptions(['-start_number 0'])
         .on('start', (commandLine) => this.logger.log(`FFmpeg start: ${commandLine}`))
-        .on('progress', (progress) => this.logger.log(`Processing: ${progress.percent?.toFixed(2) ?? 0}%`))
         .on('end', () => resolve())
         .on('error', (error) => reject(error))
         .save(playlistPath);
