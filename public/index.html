@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Demo HLS con NestJS</title>
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+    <style>
+      :root {
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        background: #0f172a;
+        color: #e2e8f0;
+      }
+      body {
+        margin: 0;
+        padding: 0 1rem 2rem;
+      }
+      main {
+        max-width: 960px;
+        margin: 0 auto;
+      }
+      h1 {
+        text-align: center;
+      }
+      section {
+        background: #1e293b;
+        padding: 1rem;
+        border-radius: 0.75rem;
+        margin-bottom: 1rem;
+        box-shadow: 0 15px 35px rgba(0, 0, 0, 0.2);
+      }
+      form {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        align-items: center;
+      }
+      button {
+        background: #38bdf8;
+        color: #0f172a;
+        border: none;
+        padding: 0.5rem 1rem;
+        border-radius: 0.5rem;
+        cursor: pointer;
+        font-weight: 600;
+      }
+      button:hover {
+        opacity: 0.9;
+      }
+      ul {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+      }
+      li {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 1rem;
+        padding: 0.75rem 1rem;
+        background: rgba(15, 23, 42, 0.7);
+        border-radius: 0.5rem;
+      }
+      li small {
+        color: #94a3b8;
+      }
+      video {
+        width: 100%;
+        max-height: 480px;
+        border-radius: 0.75rem;
+        background: #0f172a;
+      }
+      #status {
+        margin-top: 0.5rem;
+        min-height: 1.25rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Conversor HLS</h1>
+      <section>
+        <h2>Subir un nuevo video</h2>
+        <form id="upload-form" enctype="multipart/form-data">
+          <input type="file" name="file" accept="video/*" required />
+          <button type="submit">Subir</button>
+        </form>
+        <div id="status"></div>
+      </section>
+      <section>
+        <h2>Biblioteca</h2>
+        <ul id="video-list"></ul>
+      </section>
+      <section>
+        <h2>Reproductor</h2>
+        <video id="player" controls poster="" preload="metadata"></video>
+      </section>
+    </main>
+
+    <script>
+      const listEl = document.getElementById('video-list');
+      const player = document.getElementById('player');
+      const statusEl = document.getElementById('status');
+      const form = document.getElementById('upload-form');
+      let hlsInstance;
+
+      async function fetchVideos() {
+        try {
+          const response = await fetch('/videos');
+          if (!response.ok) throw new Error('No se pudo cargar la lista');
+          const videos = await response.json();
+          renderVideos(videos);
+        } catch (error) {
+          listEl.innerHTML = `<li>Error: ${error.message}</li>`;
+        }
+      }
+
+      function renderVideos(videos) {
+        if (!videos.length) {
+          listEl.innerHTML = '<li>No hay videos convertidos todavía.</li>';
+          return;
+        }
+        listEl.innerHTML = '';
+        videos.forEach((video) => {
+          const li = document.createElement('li');
+          const info = document.createElement('div');
+          const title = document.createElement('strong');
+          title.textContent = video.originalName;
+          const subtitle = document.createElement('small');
+          if (video.uploadedAt) {
+            subtitle.textContent = new Date(video.uploadedAt).toLocaleString();
+          }
+          info.appendChild(title);
+          if (subtitle.textContent) {
+            info.appendChild(subtitle);
+          }
+
+          const playButton = document.createElement('button');
+          playButton.textContent = 'Reproducir';
+          playButton.addEventListener('click', () => playVideo(video.playlistUrl));
+
+          li.appendChild(info);
+          li.appendChild(playButton);
+          listEl.appendChild(li);
+        });
+      }
+
+      function playVideo(source) {
+        if (hlsInstance) {
+          hlsInstance.destroy();
+          hlsInstance = undefined;
+        }
+        if (window.Hls && window.Hls.isSupported()) {
+          hlsInstance = new window.Hls();
+          hlsInstance.loadSource(source);
+          hlsInstance.attachMedia(player);
+        } else if (player.canPlayType('application/vnd.apple.mpegurl')) {
+          player.src = source;
+        } else {
+          alert('Tu navegador no soporta reproducción HLS');
+          return;
+        }
+        player.play().catch(() => {});
+      }
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const formData = new FormData(form);
+        const file = form.querySelector('input[type="file"]').files[0];
+        if (!file) {
+          statusEl.textContent = 'Selecciona un archivo antes de subir.';
+          return;
+        }
+        statusEl.textContent = 'Subiendo y convirtiendo...';
+        try {
+          const response = await fetch('/videos', {
+            method: 'POST',
+            body: formData,
+          });
+          if (!response.ok) {
+            throw new Error('Error al subir el video');
+          }
+          await response.json();
+          statusEl.textContent = 'Video convertido correctamente';
+          form.reset();
+          fetchVideos();
+        } catch (error) {
+          statusEl.textContent = error.message;
+        }
+      });
+
+      fetchVideos();
+    </script>
+  </body>
+</html>
